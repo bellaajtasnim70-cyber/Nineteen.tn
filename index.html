@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nineteen.tn | Pièces uniques recyclées</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <h1>Nineteen<span>.tn</span></h1>
+  <p>Des vieux jeans, une deuxième vie. Une seule pièce, une seule chance.</p>
+  <div class="badge">♻ 100% recyclé · pièce unique · livraison partout en Tunisie</div>
+</header>
+<main><div class="grid" id="grid"></div></main>
+<footer>Paiement à la livraison · Nineteen.tn</footer>
+
+<div class="modal" id="modal">
+  <div class="modal-box">
+    <img id="m-img" alt="">
+    <div class="modal-body">
+      <h2 id="m-name"></h2>
+      <div class="price" id="m-price"></div>
+      <div class="sizes" id="m-sizes"></div>
+      <form id="form">
+        <label>Nom complet</label><input name="name" required>
+        <label>Téléphone</label><input name="phone" required>
+        <label>Adresse de livraison</label><textarea name="address" rows="2" required></textarea>
+        <button type="submit">Commander</button>
+      </form>
+      <div class="msg" id="msg"></div>
+      <button class="close" id="close">Fermer</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let products=[], current=null;
+const grid=document.getElementById('grid'), modal=document.getElementById('modal');
+async function load(){
+  products=await (await fetch('/api/products')).json();
+  grid.innerHTML=products.map(p=>`
+    <div class="card ${p.sold?'sold':''}" data-id="${p.id}">
+      ${p.sold?'<div class="sold-tag">ÉPUISÉ</div>':''}
+      <img src="${p.image}" alt="${p.name}">
+      <div class="info"><h3>${p.name}</h3><div class="price">${p.price} DT</div></div>
+    </div>`).join('') || '<p>Nouvelles pièces bientôt...</p>';
+}
+grid.addEventListener('click',e=>{
+  const c=e.target.closest('.card'); if(!c) return;
+  current=products.find(p=>p.id===c.dataset.id);
+  document.getElementById('m-img').src=current.image;
+  document.getElementById('m-name').textContent=current.name;
+  document.getElementById('m-price').textContent=current.price+' DT';
+  document.getElementById('m-sizes').textContent=current.sizes||'';
+  document.getElementById('form').style.display=current.sold?'none':'block';
+  document.getElementById('msg').textContent=current.sold?'Cette pièce est déjà partie. Désolé !':'';
+  modal.classList.add('open');
+});
+document.getElementById('close').onclick=()=>modal.classList.remove('open');
+document.getElementById('form').onsubmit=async e=>{
+  e.preventDefault();
+  const d=Object.fromEntries(new FormData(e.target));
+  d.id=current.id;
+  const r=await fetch('/api/order',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});
+  const j=await r.json();
+  document.getElementById('msg').textContent=j.message;
+  if(r.ok){ e.target.reset(); e.target.style.display='none'; load(); }
+};
+load();
+</script>
+</body>
+</html>

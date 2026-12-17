@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Admin | Nineteen.tn</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+  .row { display:flex; align-items:center; gap:12px; padding:10px; margin-top:10px; background:#fff; border:2px solid var(--noir); border-radius:12px; }
+  .row img { width:64px; height:80px; object-fit:cover; border-radius:8px; }
+  .row .t { flex:1; }
+  .row button { width:auto; margin:0; padding:8px 12px; font-size:.85rem; }
+</style>
+</head>
+<body>
+<header><h1>Admin<span>.</span></h1><p>Nineteen.tn</p></header>
+<main style="max-width:640px">
+  <div id="login">
+    <label>Mot de passe</label>
+    <input type="password" id="pw">
+    <button id="enter">Entrer</button>
+    <div class="msg" id="login-msg"></div>
+  </div>
+
+  <div id="panel" style="display:none">
+    <h2>Ajouter une pièce</h2>
+    <form id="add">
+      <label>Photo</label>
+      <input type="file" name="photo" accept="image/*" required>
+      <label>Nom de la pièce</label>
+      <input name="name" required>
+      <label>Prix (DT)</label>
+      <input name="price" type="number" min="0" required>
+      <label>Mesures</label>
+      <textarea name="sizes" rows="6">Taille : 
+Tour de taille : 
+Hanches : 
+Longueur : 
+Entrejambe : </textarea>
+      <button type="submit">Ajouter au site</button>
+    </form>
+    <div class="msg" id="msg"></div>
+
+    <h2 style="margin-top:32px">Mes pièces</h2>
+    <div id="list"></div>
+  </div>
+</main>
+
+<script>
+let PW = '';
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+async function api(path, opts = {}) {
+  opts.headers = Object.assign({ 'x-admin-password': PW }, opts.headers || {});
+  const r = await fetch(path, opts);
+  const j = await r.json().catch(() => ({}));
+  return { ok: r.ok, j };
+}
+
+async function refresh() {
+  const r = await api('/api/admin/products');
+  if (!r.ok) return false;
+  $('list').innerHTML = r.j.map(p => `
+    <div class="row" data-id="${esc(p.id)}" data-sold="${p.sold}">
+      <img src="${esc(p.image)}" alt="">
+      <div class="t"><b>${esc(p.name)}</b><br>${esc(p.price)} DT ${p.sold ? '· ÉPUISÉ' : ''}</div>
+      <button class="toggle">${p.sold ? 'Remettre dispo' : 'Marquer épuisé'}</button>
+      <button class="del close">Supprimer</button>
+    </div>`).join('') || '<p>Aucune pièce pour le moment.</p>';
+  return true;
+}
+
+$('enter').onclick = async () => {
+  PW = $('pw').value;
+  if (await refresh()) {
+    $('login').style.display = 'none';
+    $('panel').style.display = 'block';
+  } else {
+    $('login-msg').textContent = 'Mot de passe incorrect.';
+  }
+};
+
+$('add').onsubmit = async e => {
+  e.preventDefault();
+  $('msg').textContent = 'Envoi en cours...';
+  const r = await api('/api/admin/products', { method: 'POST', body: new FormData(e.target) });
+  $('msg').textContent = r.j.message || (r.ok ? 'OK' : 'Erreur');
+  if (r.ok) { e.target.reset(); refresh(); }
+};
+
+$('list').onclick = async e => {
+  const row = e.target.closest('.row');
+  if (!row) return;
+  const id = row.dataset.id;
+  const json = { 'Content-Type': 'application/json' };
+  if (e.target.classList.contains('toggle')) {
+    const sold = row.dataset.sold !== 'true';
+    await api('/api/admin/sold', { method: 'POST', headers: json, body: JSON.stringify({ id, sold }) });
+    refresh();
+  } else if (e.target.classList.contains('del')) {
+    if (!confirm('Supprimer cette pièce du site ?')) return;
+    await api('/api/admin/delete', { method: 'POST', headers: json, body: JSON.stringify({ id }) });
+    refresh();
+  }
+};
+</script>
+</body>
+</html>
